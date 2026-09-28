@@ -6,7 +6,7 @@ Watches for underpriced cameras and pushes them to your phone. It covers 358 mod
 |---|---|---|
 | eBay (all US) | Official Browse API (free keys) | new listings every 3 min, full sweep every 12 h, auctions ending soon hourly |
 | Craigslist (NYC, Long Island, NJ) | Search results pages | every 10 min |
-| r/photomarket | Reddit's public RSS feed | every 5 min |
+| r/photomarket | Reddit's public feeds (RSS, falling back to old.reddit RSS, then JSON) | every 5 min |
 | Facebook Marketplace, Mercari, OfferUp, ShopGoodwill | Can't be read by a script. `watchlist.html` has one-click saved searches for the hot models instead | the apps' own alerts |
 
 Each alert shows the price, the cost including shipping to you, the estimated resale value, your max buy price, profit if you resell locally / on r/photomarket / on eBay, and warnings (likely scam, new seller, untested).
@@ -72,6 +72,7 @@ Files it writes next to itself:
 - `deals.html`: everything found in the last 72 hours
 - `watchlist.html`: max buy prices and saved-search links
 - `alerts.csv`: a log of every alert, for your records
+- `debug/`: raw copies of any page a source couldn't read (and every page, after `check`). Send these if a source shows 0 listings.
 
 ## How it decides what's a deal
 

@@ -17,7 +17,7 @@ import { evaluate, matchTitle, maxBuyFor, effectiveValue, median, VINTAGE_CATS }
 import { createHttp } from './lib/http.mjs';
 import { createEbay, ebayItemToListing, EBAY_CATEGORIES } from './lib/sources/ebay.mjs';
 import { craigslistUrls, parseCraigslist } from './lib/sources/craigslist.mjs';
-import { PHOTOMARKET_RSS, parseAtom, postToListings } from './lib/sources/reddit.mjs';
+import { PHOTOMARKET_FEEDS, parseFeed, postToListings, isUsSalePost } from './lib/sources/reddit.mjs';
 import { createNotifier, formatAlert } from './lib/notify.mjs';
 import { writeDealsPage, writeWatchlistPage } from './lib/pages.mjs';
 
@@ -109,16 +109,47 @@ function appendCsv(d) {
 
 // ---------------------------------------------------------------------------------- sources
 
-async function craigslistListings() {
+// Keeps a copy of a response the parsers couldn't use, so the problem can be diagnosed from the file.
+function saveDebug(name, url, res, body) {
+  const dir = file('debug');
+  fs.mkdirSync(dir, { recursive: true });
+  const p = path.join(dir, `${name}.txt`);
+  const head = [
+    `URL: ${url}`,
+    `Final URL: ${res.url}`,
+    `Status: ${res.status}`,
+    `Content-Type: ${res.headers.get('content-type') ?? ''}`,
+    `Saved: ${new Date().toISOString()}`,
+  ].join('\n');
+  fs.writeFileSync(p, `${head}\n\n${body.slice(0, 200_000)}`);
+  return path.relative(process.cwd(), p) || p;
+}
+
+async function fetchText(url) {
+  const res = await http(url);
+  return { res, body: await res.text() };
+}
+
+// save: also keep responses that parsed fine (the check command uses this).
+async function craigslistListings({ save = false } = {}) {
   const listings = [];
   for (const site of config.craigslist.sites) {
-    for (const url of craigslistUrls(site)) {
+    for (const search of craigslistUrls(site)) {
+      const where = `Craigslist ${site} ${search.label}`;
       try {
-        const res = await http(url);
-        if (res.ok) listings.push(...parseCraigslist(await res.text(), site));
-        else log(`Craigslist ${site}: HTTP ${res.status}${res.status === 403 ? ' (blocked; see README)' : ''}`);
+        const { res, body } = await fetchText(search.url);
+        const found = res.ok ? parseCraigslist(body, site) : [];
+        const debugName = `craigslist-${site}-${search.key}`;
+        if (!res.ok) {
+          log(`${where}: HTTP ${res.status}${res.status === 403 ? ' (blocked; see README)' : ''}, saved ${saveDebug(debugName, search.url, res, body)}`);
+        } else if (!found.length) {
+          log(`${where}: page loaded but no listings found in it, saved ${saveDebug(debugName, search.url, res, body)}`);
+        } else if (save) {
+          saveDebug(debugName, search.url, res, body);
+        }
+        listings.push(...found);
       } catch (err) {
-        log(`Craigslist ${site}: ${err.message}`);
+        log(`${where}: ${err.message}`);
       }
       await sleep(config.craigslist.delayMs * (1 + Math.random() * 1.5)); // be polite
     }
@@ -126,10 +157,28 @@ async function craigslistListings() {
   return listings;
 }
 
-async function redditListings() {
-  const res = await http(PHOTOMARKET_RSS);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return parseAtom(await res.text()).flatMap(postToListings);
+// Tries each r/photomarket feed until one returns posts.
+async function redditListings({ save = false } = {}) {
+  const problems = [];
+  for (const feed of PHOTOMARKET_FEEDS) {
+    try {
+      const { res, body } = await fetchText(feed.url);
+      const posts = res.ok ? parseFeed(body) : [];
+      if (save || !posts.length) {
+        const saved = saveDebug(`reddit-${feed.key}`, feed.url, res, body);
+        if (!posts.length) problems.push(`${feed.label}: HTTP ${res.status}, no posts (saved ${saved})`);
+      }
+      if (posts.length) {
+        const forSale = posts.filter((p) => isUsSalePost(p.title));
+        const listings = forSale.flatMap(postToListings);
+        log(`r/photomarket via ${feed.label}: ${posts.length} posts, ${forSale.length} US for-sale posts, ${listings.length} priced lines`);
+        return listings;
+      }
+    } catch (err) {
+      problems.push(`${feed.label}: ${err.message}`);
+    }
+  }
+  throw new Error(`no posts from any feed. ${problems.join(' | ')}`);
 }
 
 async function ebayNewListings() {
@@ -376,29 +425,17 @@ async function commandCheck() {
 
   console.log('\nr/photomarket');
   try {
-    const res = await http(PHOTOMARKET_RSS);
-    const posts = res.ok ? parseAtom(await res.text()) : [];
-    const listings = posts.flatMap(postToListings);
-    console.log(`  HTTP ${res.status}: ${posts.length} posts, ${listings.length} priced lines, ${matched(listings)} match the watchlist`);
+    const listings = await redditListings({ save: true });
+    console.log(`  ${listings.length} priced lines, ${matched(listings)} match the watchlist`);
     show(listings);
   } catch (err) {
     console.log(`  failed: ${err.message}`);
   }
 
   console.log('\nCraigslist');
-  for (const site of config.craigslist.sites) {
-    for (const url of craigslistUrls(site)) {
-      try {
-        const res = await http(url);
-        const listings = res.ok ? parseCraigslist(await res.text(), site) : [];
-        console.log(`  ${site} ${url.includes('/pha') ? 'photo/video' : 'brand search'}: HTTP ${res.status}, ${listings.length} listings, ${matched(listings)} match`);
-        show(listings, 3);
-      } catch (err) {
-        console.log(`  ${site}: failed: ${err.message}`);
-      }
-      await sleep(config.craigslist.delayMs);
-    }
-  }
+  const clListings = await craigslistListings({ save: true });
+  console.log(`  ${clListings.length} listings across ${config.craigslist.sites.join(', ')}, ${matched(clListings)} match the watchlist`);
+  show(clListings);
 
   console.log('\neBay');
   if (!ebay.enabled) console.log('  off: add clientId and clientSecret to config.json (see README)');
@@ -411,7 +448,8 @@ async function commandCheck() {
       console.log(`  failed: ${err.message}`);
     }
   }
-  console.log(`\nAlerts: ${notifier.names.join(', ') || 'none configured'}\n`);
+  console.log(`\nAlerts: ${notifier.names.join(', ') || 'none configured'}`);
+  console.log(`Raw responses are saved in ${path.relative(process.cwd(), file('debug')) || file('debug')}. If a source shows 0, send those files.\n`);
 }
 
 async function commandTestAlert() {
