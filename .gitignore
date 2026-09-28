@@ -1,0 +1,7 @@
+config.json
+state.json
+state.json.tmp
+deals.html
+watchlist.html
+alerts.csv
+node_modules/
