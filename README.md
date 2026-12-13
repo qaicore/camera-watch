@@ -13,16 +13,17 @@ Each alert shows the price, the cost including shipping to you, the estimated re
 
 ## Start (about 2 minutes)
 
-You need Node.js 20 or newer. Check in PowerShell:
+You need Node.js 20 or newer (no other dependencies). Check in PowerShell:
 
 ```
 node --version
 ```
 
-Unzip `camera-watch` anywhere, for example your home folder, then:
+Get the code (or use **Code → Download ZIP** on GitHub and unzip it):
 
 ```
-cd $HOME\camera-watch
+git clone https://github.com/qaicore/camera-watch
+cd camera-watch
 node watch.mjs
 ```
 
@@ -62,7 +63,7 @@ node watch.mjs now          # one full sweep, then exit
 node watch.mjs check        # show what each source returns
 node watch.mjs test-alert   # send a sample alert to your phone
 node watch.mjs pages        # rebuild watchlist.html
-npm test                    # run the tests (141 of them)
+npm test                    # run the tests (167 of them)
 ```
 
 Files it writes next to itself:
@@ -92,12 +93,28 @@ Files it writes next to itself:
 
 ## Tuning (config.json)
 
-- `profit.sellVia`: `"photomarket"` (default), `"local"` (resell in person with no fees; more alerts), or `"ebay"` (fewer).
-- `profit.minProfit` and `profit.minProfitPct`: the smallest flip worth your time.
+- `profit.sellVia`: `"photomarket"` (default), `"local"` (resell in person with no fees; more alerts), `"mercari"` (10% fee) or `"ebay"` (fewest alerts).
+- `profit.minProfit` and `profit.minProfitPct`: the smallest flip worth your time (`0.1` means 10%).
 - `profit.nearPct`: how far over max buy still counts as "near" (default 10%).
 - `craigslist.sites`: add `"cnj"`, `"fairfield"` or `"hudsonvalley"` for a wider area.
 - `notify.maxAlertsPerPass`: cap on alerts per pass (the rest go to `deals.html`).
 - Values and models live in `lib/watchlist.mjs`. Change a `value` whenever you learn a better number from eBay **sold** listings. After editing a regex, run `npm test`.
+
+If a setting is out of range or misspelled (an interval of 0, an unknown `sellVia`, a ZIP that isn't 5 digits), the watcher fixes it and prints a `config.json:` warning when it starts.
+
+## How the code is organized
+
+| File | What it does |
+|---|---|
+| `watch.mjs` | Commands, the polling schedule, and turning deals into alerts |
+| `lib/watchlist.mjs` | The 358 models: resale values and how to recognize each in a title |
+| `lib/match.mjs` | Title normalization, accessory/scam filters, kit valuation and the max-buy math |
+| `lib/passes.mjs` | One function per source pass (eBay new listings, sweep and auctions, Craigslist, Reddit) |
+| `lib/sources/` | Site-specific code: the eBay API client and the Craigslist and Reddit parsers |
+| `lib/config.mjs` | Defaults, first-run setup and checks on `config.json` |
+| `lib/store.mjs` | `state.json`, `alerts.csv` and `debug/` |
+| `lib/notify.mjs`, `lib/pages.mjs` | Phone alerts, and `deals.html` / `watchlist.html` |
+| `test/` | Unit tests plus a full sweep against saved sample pages (`npm test`) |
 
 ## Keep it running
 
@@ -110,7 +127,7 @@ Files it writes next to itself:
 
 ## Honest limits
 
-- **Built without live access.** The sandbox it was built in couldn't reach eBay, Craigslist or Reddit. The parsers were written to those sites' published formats and tested against sample pages, not live ones. Run `node watch.mjs check` first; if a source shows 0 listings, that parser needs a tweak.
+- **The Craigslist and Reddit readers are unverified against the live sites.** They were written to each site's page format and tested against saved sample pages. eBay uses its official API, so it's the most dependable source. Run `node watch.mjs check` first: if a source shows 0 listings, the files in `debug/` show exactly what the site sent back, and that parser needs updating to match.
 - **Craigslist has no API.** Reading its pages automatically is against its terms of use. The watcher is gentle (6 requests every 10 minutes), but Craigslist may block it; `check` would show HTTP 403. The alternative is Craigslist's own saved-search email alerts: set `craigslist.enabled` to `false`.
 - **Most values are estimates.** 30 of 358 values come from the September 2026 research; the rest are estimates. eBay checks can only lower them. Before any purchase over a few hundred dollars, look at eBay **sold** listings for that model.
 - **Scams are flagged, not filtered.** Test in person before paying: power on, fire the shutter, read the shutter count from a photo on your own card, check the lens with a flashlight. Never pay strangers with Zelle, gift cards or PayPal Friends & Family.

@@ -1,6 +1,6 @@
 {
   "name": "camera-watch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Pushes underpriced camera listings (eBay, NYC Craigslist, r/photomarket) to your phone.",
   "type": "module",
@@ -13,6 +13,6 @@
     "check": "node watch.mjs check",
     "test-alert": "node watch.mjs test-alert",
     "pages": "node watch.mjs pages",
-    "test": "node --test test/match.test.mjs test/sources.test.mjs test/e2e.test.mjs"
+    "test": "node --test test/match.test.mjs test/sources.test.mjs test/robustness.test.mjs test/e2e.test.mjs"
   }
 }
