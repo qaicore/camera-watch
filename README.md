@@ -132,3 +132,7 @@ If a setting is out of range or misspelled (an interval of 0, an unknown `sellVi
 - **Most values are estimates.** 30 of 358 values come from the September 2026 research; the rest are estimates. eBay checks can only lower them. Before any purchase over a few hundred dollars, look at eBay **sold** listings for that model.
 - **Scams are flagged, not filtered.** Test in person before paying: power on, fire the shutter, read the shutter count from a photo on your own card, check the lens with a flashlight. Never pay strangers with Zelle, gift cards or PayPal Friends & Family.
 - **Facebook Marketplace can't be automated safely**, because it needs your logged-in account. Use the saved-search links in `watchlist.html`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
